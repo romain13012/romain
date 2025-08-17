@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Générateur de cartes bancaires</title>
+<style>
+:root {
+  --bg:#f3f4f6;
+  --card-w:360px;
+  --card-h:230px;
+  --radius:2px;
+}
+*{box-sizing:border-box;}
+body{margin:0;padding:32px;background:var(--bg);font-family:system-ui,sans-serif;color:#111827;}
+h1{font-size:22px;margin:0 0 8px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(var(--card-w),1fr));gap:20px;}
+.card{
+  width:var(--card-w);
+  height:var(--card-h);
+  border-radius:var(--radius);
+  overflow:hidden;
+  color:#fff;
+  padding:20px 24px;
+  box-shadow:0 12px 28px rgba(0,0,0,.3);
+  font-family:'Helvetica Neue', sans-serif;
+  position:relative;
+}
+.card .number {
+  margin:130px 0 10px;
+  font-size:18px;
+  letter-spacing:2px;
+  font-variant-numeric:tabular-nums;
+}
+
+/* ✅ modif pour rapprocher la date et le nom */
+.card .row.bottom {
+  display:flex;
+  justify-content:flex-start;   /* aligne à gauche */
+  align-items:center;           /* même ligne */
+  gap:20px;                     /* espace entre nom et date */
+  margin-top:10px;              /* rapproche du numéro */
+}
+.card .name{
+  font-size:16px;
+  font-weight:600;
+}
+.card .expiry{
+  font-size:14px;
+  letter-spacing:1px;
+}
+
+.card.visa {
+  background-image: url('https://finance-heros.fr/wp-content/uploads/2022/11/visa-premier-card-finance-heros.png');
+  background-size: cover;
+  background-position: center;
+}
+.card.mc {
+  background-image: url('https://www.capitaine-banque.com/wp-content/uploads/2018/09/n26-cards-mastercard-metal-300x190.png');
+  background-size: cover;
+  background-position: center;
+}
+.card.revolut {
+  background-image: url('https://i.pinimg.com/736x/55/9b/1e/559b1ef85d5188010e9a8f3b7b08b549.jpg');
+  background-size: cover;
+  background-position: center;
+}
+
+/* ---- STYLE DU VERSO ---- */
+.card-back{
+  width:var(--card-w);
+  height:var(--card-h);
+  border-radius:var(--radius);
+  background:#222;
+  box-shadow:0 12px 28px rgba(0,0,0,.3);
+  color:#fff;
+  padding:20px;
+  font-family:'Helvetica Neue', sans-serif;
+}
+.card-back .magstripe{
+  background:#000;
+  height:50px;
+  margin-top:10px;
+}
+.card-back .signature{
+  background:#fff;
+  color:#000;
+  height:40px;
+  margin-top:20px;
+  padding:5px;
+  font-size:14px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+.card-back .cvv{
+  background:#eee;
+  padding:2px 6px;
+  font-weight:bold;
+  font-size:14px;
+  border-radius:4px;
+}
+.controls{margin:24px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.controls label{font-size:14px;}
+.controls select,.controls input,.controls button{padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font-size:14px;}
+.controls button{cursor:pointer;border:none;background:#111827;color:#fff;}
+.controls button:hover{filter:brightness(1.05);}
+.legal{font-size:12px;color:#374151;line-height:1.4;}
+</style>
+</head>
+<body>
+<h1>Générateur de cartes bancaires</h1>
+<p class="note">Sélectionnez le type de carte et le nombre à générer.</p>
+<div class="grid" id="cards"></div>
+
+<div class="controls">
+  <label for="network">Réseau</label>
+  <select id="network">
+    <option value="visa">Visa</option>
+    <option value="mc">Mastercard</option>
+    <option value="revolut">Revolut</option>
+  </select>
+  <label for="fname">Prénom</label>
+  <input id="fname" type="text" placeholder="John">
+  <label for="lname">Nom</label>
+  <input id="lname" type="text" placeholder="Doe">
+  <label for="count">Nombre</label>
+  <input id="count" type="number" value="1" min="1" max="10" style="width:60px;">
+  <button id="btn-gen">Générer</button>
+</div>
+
+<p class="legal"></p>
+
+<script>
+function luhnComputeCheckDigit(partial){
+  const digits=partial.replace(/\D/g,'').split('').map(Number).reverse();
+  let sum=0;
+  for(let i=0;i<digits.length;i++){
+    let d=digits[i];
+    if(i%2===0){d*=2;if(d>9)d-=9;}
+    sum+=d;
+  }
+  return (10-(sum%10))%10;
+}
+function randomInt(min,max){return Math.floor(Math.random()*(max-min+1))+min;}
+function genNumber(len){let body='';for(let i=0;i<len;i++)body+=randomInt(0,9);return body;}
+function formatNumber(num){return num.match(/.{1,4}/g).join(' ');}
+function genVisa(){let prefix='4';let body=genNumber(15-prefix.length);return prefix+body+luhnComputeCheckDigit(prefix+body);}
+function genMastercard(){const ranges=[...Array.from({length:5},(_,i)=>String(51+i)),...Array.from({length:2720-2221+1},(_,i)=>String(2221+i))];let prefix=ranges[randomInt(0,ranges.length-1)];let body=genNumber(16-1-prefix.length);return prefix+body+luhnComputeCheckDigit(prefix+body);}
+function genRevolut(){return genMastercard();}
+function genGeneric(len){let body=genNumber(len-1);return body+luhnComputeCheckDigit(body);}
+function generateNumber(net){
+  if(net==='visa') return genVisa();
+  else if(net==='mc') return genMastercard();
+  else if(net==='revolut') return genRevolut();
+  else return genGeneric(16);
+}
+function randomExpiry(){
+  const month=('0'+randomInt(1,12)).slice(-2);
+  const year=(new Date().getFullYear()+randomInt(1,5)).toString().slice(-2);
+  return month+'/'+year;
+}
+document.getElementById('btn-gen').addEventListener('click',()=>{
+  const fname=document.getElementById('fname').value||'John';
+  const lname=document.getElementById('lname').value||'Doe';
+  const net=document.getElementById('network').value;
+  const count=parseInt(document.getElementById('count').value)||1;
+  const grid=document.getElementById('cards');
+  grid.innerHTML='';
+  
+  for(let i=0;i<count;i++){
+    const rawNum=generateNumber(net);
+    const num=formatNumber(rawNum);
+    const exp=randomExpiry();
+    const cvv=(''+randomInt(100,999));
+
+    // recto
+    const card=document.createElement('div');
+    card.className='card '+net;
+    card.innerHTML=`
+      <div class="number">${num}</div>
+      <div class="row bottom">
+        <div class="name">${fname} ${lname}</div>
+        <div class="expiry">${exp}</div>
+      </div>
+    `;
+    grid.appendChild(card);
+
+    // verso
+    const back=document.createElement('div');
+    back.className='card-back';
+    back.innerHTML=`
+      <div class="magstripe"></div>
+      <div class="signature">Signature <div class="cvv">${cvv}</div></div>
+    `;
+    grid.appendChild(back);
+  }
+});
+</script>
+</body>
+</html>
